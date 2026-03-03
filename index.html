@@ -3,15 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>自在西游礼包码数据转换工具 - V3</title>
+    <title>自在西游礼包码数据转换工具 - V4</title>
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: #f5f7fa; color: #333; }
         .container { max-width: 1250px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
         h1 { font-size: 20px; margin-bottom: 10px; }
+        .tip { background-color: #e8f4fd; color: #0056b3; padding: 10px 15px; border-radius: 4px; font-size: 14px; margin-bottom: 15px; border-left: 4px solid #2196F3; }
         textarea { width: 100%; height: 200px; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; resize: vertical; font-family: monospace; white-space: pre; overflow-wrap: normal; overflow-x: scroll; }
         .btn-group { margin: 15px 0; display: flex; gap: 10px; }
         button { padding: 10px 20px; background-color: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; transition: background 0.3s; }
         button:hover { background-color: #45a049; }
+        .btn-clear { background-color: #f44336; }
+        .btn-clear:hover { background-color: #d32f2f; }
         #copyBtn { background-color: #2196F3; display: none; }
         #copyBtn:hover { background-color: #1976d2; }
         .table-container { overflow-x: auto; margin-top: 20px; }
@@ -24,11 +27,15 @@
 <body>
 
 <div class="container">
-    <h1>1. 粘贴原始数据 (包含表头)</h1>
+    <h1>1. 粘贴原始数据</h1>
+    <div class="tip">
+        <strong>💡 获取路径：</strong>后台 — 礼包激活码生成 — 刷新列表 — 直接鼠标长按选中复制即可
+    </div>
     <textarea id="rawData" placeholder="请从系统导出的Excel中复制数据并粘贴到这里..."></textarea>
     
     <div class="btn-group">
         <button onclick="processData()">开始转换</button>
+        <button class="btn-clear" onclick="clearData()">一键清空输入框</button>
         <button id="copyBtn" onclick="copyTable()">一键复制表格结果 (不带表头)</button>
     </div>
 
@@ -38,6 +45,21 @@
 </div>
 
 <script>
+    // 页面加载时填入默认示例数据
+    window.onload = function() {
+        const defaultData = `批次ID	子ID	限兑次数	激活码类型	状态	生成数量:	激活数量	原奖励ID:	新奖励描述	限制类型	支持渠道ID列表	备注	生成时间	生效时间	过期时间:	开关
+923	1	0	1	生成完成	1	0	9999	[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-黄金宝箱:10","item":"6-21-10"}]	不限定		3月4日直播礼包	2026-03-02 09:35:29	2026-03-02 00:00:00	2026-03-05 23:59:59	开放			
+922	1	0	1	生成完成	1	0	9999	[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-幸运福袋:5","item":"6-1108-5"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-秘藏之匣:3","item":"6-13010-3"}]	不限定		3月6日直播礼包	2026-03-02 09:31:46	2026-03-02 00:00:00	2026-03-07 23:59:59	开放			
+921	1	0	1	生成完成	1	97	9999	[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-幸运福袋:5","item":"6-1108-5"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-秘藏之匣:3","item":"6-13010-3"}]	不限定		3月3日直播礼包	2026-03-02 09:29:45	2026-03-02 00:00:00	2026-03-04 23:59:59	开放`;
+        document.getElementById('rawData').value = defaultData;
+    };
+
+    // 清空数据功能
+    function clearData() {
+        document.getElementById('rawData').value = '';
+        document.getElementById('rawData').focus();
+    }
+
     // 字典映射关系
     const typeMap = {
         '1': '①通用码',
@@ -77,7 +99,7 @@
         const lines = rawText.split('\n');
         if (lines.length === 0) return;
 
-        // 判断第一行是否是表头 (通过检查是否包含特定文字)
+        // 判断第一行是否是表头
         const firstLineCols = lines[0].split('\t').map(h => h.trim());
         const isHeader = firstLineCols.includes('批次ID') || firstLineCols.includes('激活码类型') || firstLineCols.includes('新奖励描述');
 
@@ -85,7 +107,6 @@
         let startIndex = 0;
 
         if (isHeader) {
-            // 如果包含表头，动态获取列索引
             colIdx = {
                 batchId: firstLineCols.indexOf('批次ID'),
                 remark: firstLineCols.indexOf('备注'),
@@ -97,14 +118,12 @@
                 limitType: firstLineCols.indexOf('限制类型')
             };
 
-            // 校验表头是否完整
             if (colIdx.rewards === -1 || colIdx.remark === -1) {
                 alert('数据列不完整！请检查您复制的数据，建议重新复制完整的、带表头的数据（需包含“备注”和“新奖励描述”）。');
                 return;
             }
-            startIndex = 1; // 跳过表头行
+            startIndex = 1; 
         } else {
-            // 如果不包含表头，使用固定列索引（基于之前的源数据结构）
             colIdx = {
                 batchId: 0, 
                 type: 3, 
@@ -116,15 +135,13 @@
                 expire: 14
             };
             
-            // 简单校验一下列数是否达标，防止复制错位
             if (firstLineCols.length < 12) {
                 alert('检测到您未包含表头，且数据列数不足，可能导致解析错位。请重新复制完整的、带表头的数据！');
                 return;
             }
-            startIndex = 0; // 从第一行开始处理
+            startIndex = 0; 
         }
 
-        // 开始构建表格
         let html = '<table><thead><tr>';
         targetHeaders.forEach(th => { html += `<th>${th}</th>`; });
         html += '</tr></thead><tbody>';
@@ -132,7 +149,7 @@
         // 逐行处理数据
         for (let i = startIndex; i < lines.length; i++) {
             const row = lines[i].split('\t');
-            if (row.length < 3) continue; // 跳过空行
+            if (row.length < 3) continue; 
 
             const batchIdStr = colIdx.batchId !== -1 ? (row[colIdx.batchId] || '').trim() : '';
             const name = colIdx.remark !== -1 ? (row[colIdx.remark] || '').trim() : '';
@@ -216,7 +233,8 @@
         document.getElementById('copyBtn').style.display = 'inline-block';
     }
 
-function copyTable() {
+    // 修复后的复制表格代码（不带表头且在Excel中可正常分列）
+    function copyTable() {
         const originalTable = document.querySelector('#resultContainer table');
         if (!originalTable) return;
 
