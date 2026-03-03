@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自在西游礼包码数据转换工具 - V3</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: #f5f7fa; color: #333; }
+        .container { max-width: 1250px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1 { font-size: 20px; margin-bottom: 10px; }
+        textarea { width: 100%; height: 200px; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; resize: vertical; font-family: monospace; white-space: pre; overflow-wrap: normal; overflow-x: scroll; }
+        .btn-group { margin: 15px 0; display: flex; gap: 10px; }
+        button { padding: 10px 20px; background-color: #4CAF50; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; transition: background 0.3s; }
+        button:hover { background-color: #45a049; }
+        #copyBtn { background-color: #2196F3; display: none; }
+        #copyBtn:hover { background-color: #1976d2; }
+        .table-container { overflow-x: auto; margin-top: 20px; }
+        table { border-collapse: collapse; width: 100%; text-align: left; font-size: 13px; }
+        th, td { border: 1px solid #ddd; padding: 8px; white-space: nowrap; }
+        th { background-color: #f2f2f2; font-weight: bold; }
+        .empty-col { color: #999; font-style: italic; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>1. 粘贴原始数据 (包含表头)</h1>
+    <textarea id="rawData" placeholder="请从系统导出的Excel中复制数据并粘贴到这里..."></textarea>
+    
+    <div class="btn-group">
+        <button onclick="processData()">开始转换</button>
+        <button id="copyBtn" onclick="copyTable()">一键复制表格结果 (不带表头)</button>
+    </div>
+
+    <h1>2. 转换结果</h1>
+    <div class="table-container" id="resultContainer">
+        </div>
+</div>
+
+<script>
+    // 字典映射关系
+    const typeMap = {
+        '1': '①通用码',
+        '2': '②1人1码'
+    };
+
+    const channelMap = {
+        '501': '游卡安卓', '502': '游卡iOS', '504': 'OPPO', '505': 'VIVO',
+        '506': '华为', '507': '小米', '509': '应用宝', '508': 'BILLBILL',
+        '513': '4399', '551': '雷电', '710001': '纯血鸿蒙'
+    };
+
+    // 目标表头
+    const targetHeaders = [
+        "批次ID", "礼包码名称", "礼包码类型", "通用码文案", "礼包内容", "数量", 
+        "有效期", "状态", "渠道限制", "需求方", "使用说明"
+    ];
+
+    // 区服ID解析函数
+    function parseServerId(idStr) {
+        const id = idStr.trim();
+        if (id.startsWith('1001')) {
+            return 'A' + parseInt(id.substring(4), 10);
+        } else if (id.startsWith('1002')) {
+            return 'S' + parseInt(id.substring(4), 10);
+        }
+        return id;
+    }
+
+    function processData() {
+        const rawText = document.getElementById('rawData').value.trim();
+        if (!rawText) {
+            alert('请先粘贴数据！');
+            return;
+        }
+
+        const lines = rawText.split('\n');
+        if (lines.length === 0) return;
+
+        // 判断第一行是否是表头 (通过检查是否包含特定文字)
+        const firstLineCols = lines[0].split('\t').map(h => h.trim());
+        const isHeader = firstLineCols.includes('批次ID') || firstLineCols.includes('激活码类型') || firstLineCols.includes('新奖励描述');
+
+        let colIdx = {};
+        let startIndex = 0;
+
+        if (isHeader) {
+            // 如果包含表头，动态获取列索引
+            colIdx = {
+                batchId: firstLineCols.indexOf('批次ID'),
+                remark: firstLineCols.indexOf('备注'),
+                type: firstLineCols.indexOf('激活码类型'),
+                rewards: firstLineCols.indexOf('新奖励描述'),
+                count: firstLineCols.indexOf('生成数量:'),
+                expire: firstLineCols.indexOf('过期时间:'),
+                channels: firstLineCols.indexOf('支持渠道ID列表'),
+                limitType: firstLineCols.indexOf('限制类型')
+            };
+
+            // 校验表头是否完整
+            if (colIdx.rewards === -1 || colIdx.remark === -1) {
+                alert('数据列不完整！请检查您复制的数据，建议重新复制完整的、带表头的数据（需包含“备注”和“新奖励描述”）。');
+                return;
+            }
+            startIndex = 1; // 跳过表头行
+        } else {
+            // 如果不包含表头，使用固定列索引（基于之前的源数据结构）
+            colIdx = {
+                batchId: 0, 
+                type: 3, 
+                count: 5, 
+                rewards: 8, 
+                limitType: 9, 
+                channels: 10, 
+                remark: 11, 
+                expire: 14
+            };
+            
+            // 简单校验一下列数是否达标，防止复制错位
+            if (firstLineCols.length < 12) {
+                alert('检测到您未包含表头，且数据列数不足，可能导致解析错位。请重新复制完整的、带表头的数据！');
+                return;
+            }
+            startIndex = 0; // 从第一行开始处理
+        }
+
+        // 开始构建表格
+        let html = '<table><thead><tr>';
+        targetHeaders.forEach(th => { html += `<th>${th}</th>`; });
+        html += '</tr></thead><tbody>';
+
+        // 逐行处理数据
+        for (let i = startIndex; i < lines.length; i++) {
+            const row = lines[i].split('\t');
+            if (row.length < 3) continue; // 跳过空行
+
+            const batchIdStr = colIdx.batchId !== -1 ? (row[colIdx.batchId] || '').trim() : '';
+            const name = colIdx.remark !== -1 ? (row[colIdx.remark] || '').trim() : '';
+            
+            const rawType = colIdx.type !== -1 ? (row[colIdx.type] || '').trim() : '';
+            const typeStr = typeMap[rawType] || rawType;
+            
+            const textCode = '';
+            
+            const rawRewards = colIdx.rewards !== -1 ? (row[colIdx.rewards] || '').trim() : '';
+            let rewardsStr = '';
+            try {
+                if (rawRewards && rawRewards.startsWith('[')) {
+                    const items = JSON.parse(rawRewards);
+                    const parsedItems = items.map(item => {
+                        let desc = item.desc || '';
+                        const dashIndex = desc.indexOf('-');
+                        if (dashIndex !== -1) {
+                            desc = desc.substring(dashIndex + 1);
+                        }
+                        return desc.trim();
+                    });
+                    rewardsStr = parsedItems.filter(Boolean).join('、');
+                } else {
+                    rewardsStr = rawRewards;
+                }
+            } catch (e) {
+                console.error('JSON解析错误', rawRewards);
+                rewardsStr = 'JSON解析失败';
+            }
+
+            const countStr = colIdx.count !== -1 ? (row[colIdx.count] || '').trim() : '';
+            
+            let expireStr = colIdx.expire !== -1 ? (row[colIdx.expire] || '').trim() : '';
+            if (expireStr) {
+                expireStr = expireStr.split(' ')[0].replace(/-/g, '/');
+            }
+
+            const statusStr = '';
+            
+            let channelStr = '';
+            const limitType = colIdx.limitType !== -1 ? (row[colIdx.limitType] || '').trim() : '';
+            const rawChannels = colIdx.channels !== -1 ? (row[colIdx.channels] || '').trim() : '';
+            
+            if (limitType === '不限定') {
+                channelStr = '不限定';
+            } else if (limitType === '限定渠道') {
+                if (rawChannels) {
+                    const ids = rawChannels.split(',');
+                    channelStr = ids.map(id => channelMap[id.trim()] || id.trim()).join('、');
+                }
+            } else if (limitType === '限定区服') {
+                if (rawChannels) {
+                    const ids = rawChannels.split(',');
+                    channelStr = ids.map(id => parseServerId(id)).join('、');
+                }
+            } else {
+                channelStr = rawChannels; 
+            }
+
+            const requester = '';
+            const instruction = '';
+
+            html += `<tr>
+                <td>${batchIdStr}</td>
+                <td>${name}</td>
+                <td>${typeStr}</td>
+                <td class="empty-col">${textCode}</td>
+                <td>${rewardsStr}</td>
+                <td>${countStr}</td>
+                <td>${expireStr}</td>
+                <td class="empty-col">${statusStr}</td>
+                <td>${channelStr}</td>
+                <td class="empty-col">${requester}</td>
+                <td class="empty-col">${instruction}</td>
+            </tr>`;
+        }
+
+        html += '</tbody></table>';
+        document.getElementById('resultContainer').innerHTML = html;
+        document.getElementById('copyBtn').style.display = 'inline-block';
+    }
+
+function copyTable() {
+        const originalTable = document.querySelector('#resultContainer table');
+        if (!originalTable) return;
+
+        // 1. 创建一个隐藏的临时区域
+        const tempDiv = document.createElement('div');
+        tempDiv.style.position = 'absolute';
+        tempDiv.style.left = '-9999px';
+        document.body.appendChild(tempDiv);
+
+        // 2. 克隆一份表格，并把克隆体里的表头(thead)删掉
+        const clonedTable = originalTable.cloneNode(true);
+        const thead = clonedTable.querySelector('thead');
+        if (thead) {
+            thead.parentNode.removeChild(thead);
+        }
+        tempDiv.appendChild(clonedTable);
+
+        // 3. 选中这个没有表头的完整 <table>
+        const range = document.createRange();
+        range.selectNode(clonedTable);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+
+        // 4. 执行复制
+        try {
+            document.execCommand('copy');
+            alert('数据已成功复制（不含表头）！请前往 Excel 粘贴。');
+        } catch (err) {
+            alert('复制失败，请手动选中所需内容复制。');
+        }
+        
+        // 5. 打扫战场，移除临时元素
+        selection.removeAllRanges();
+        document.body.removeChild(tempDiv);
+    }
+</script>
+
+</body>
+</html>
