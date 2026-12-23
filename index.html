@@ -3,11 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>自在西游礼包码数据转换工具 - V4</title>
+    <title>自在西游礼包码数据转换工具 - V5（YGAME / IGAME）</title>
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: #f5f7fa; color: #333; }
         .container { max-width: 1250px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
         h1 { font-size: 20px; margin-bottom: 10px; }
+        .mode-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; padding: 10px 15px; background-color: #f8f9fc; border: 1px solid #e3e8f0; border-radius: 6px; font-size: 14px; }
+        .mode-bar label { font-weight: 600; color: #333; }
+        #modeSelect { padding: 7px 12px; border: 1px solid #b8c2d0; border-radius: 4px; background-color: #fff; color: #333; font-size: 14px; cursor: pointer; }
+        #modeSelect:focus { outline: 2px solid #90caf9; outline-offset: 1px; }
+        .mode-hint { color: #666; font-size: 13px; }
         .tip { background-color: #e8f4fd; color: #0056b3; padding: 10px 15px; border-radius: 4px; font-size: 14px; margin-bottom: 15px; border-left: 4px solid #2196F3; }
         textarea { width: 100%; height: 200px; padding: 10px; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; resize: vertical; font-family: monospace; white-space: pre; overflow-wrap: normal; overflow-x: scroll; }
         .btn-group { margin: 15px 0; display: flex; gap: 10px; }
@@ -28,6 +33,16 @@
 
 <div class="container">
     <h1>1. 粘贴原始数据</h1>
+
+    <div class="mode-bar">
+        <label for="modeSelect">数据来源：</label>
+        <select id="modeSelect" onchange="onModeChange()">
+            <option value="ygame" selected>YGAME</option>
+            <option value="igame">IGAME</option>
+        </select>
+        <span class="mode-hint" id="modeHint">YGAME 原格式，转换规则与之前一致。</span>
+    </div>
+
     <div class="tip">
         <strong>💡 获取路径：</strong>后台 — 礼包激活码生成 — 刷新列表 — 直接鼠标长按选中复制即可
     </div>
@@ -45,21 +60,34 @@
 </div>
 
 <script>
-    // 页面加载时填入默认示例数据
-    window.onload = function() {
-        const defaultData = `批次ID	子ID	限兑次数	激活码类型	状态	生成数量:	激活数量	原奖励ID:	新奖励描述	限制类型	支持渠道ID列表	备注	生成时间	生效时间	过期时间:	开关
-923	1	0	1	生成完成	1	0	9999	[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-黄金宝箱:10","item":"6-21-10"}]	不限定		3月4日直播礼包	2026-03-02 09:35:29	2026-03-02 00:00:00	2026-03-05 23:59:59	开放			
-922	1	0	1	生成完成	1	0	9999	[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-幸运福袋:5","item":"6-1108-5"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-秘藏之匣:3","item":"6-13010-3"}]	不限定		3月6日直播礼包	2026-03-02 09:31:46	2026-03-02 00:00:00	2026-03-07 23:59:59	开放			
-921	1	0	1	生成完成	1	97	9999	[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-幸运福袋:5","item":"6-1108-5"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-秘藏之匣:3","item":"6-13010-3"}]	不限定		3月3日直播礼包	2026-03-02 09:29:45	2026-03-02 00:00:00	2026-03-04 23:59:59	开放`;
-        document.getElementById('rawData').value = defaultData;
-    };
-
-    // 清空数据功能
-    function clearData() {
-        document.getElementById('rawData').value = '';
-        document.getElementById('rawData').focus();
+    // ==================== 默认示例数据 ====================
+    // 内置示例用 “|” 占位列分隔符，加载时统一替换成制表符（示例数据本身不含 “|”）
+    function sampleWithTabs(text) {
+        return text.replace(/\|/g, '\t');
     }
 
+    // YGAME 默认示例（内容与原 V4 的 defaultData 一致）
+    const DEFAULT_YGAME_DATA = sampleWithTabs(`批次ID|子ID|限兑次数|激活码类型|状态|生成数量:|激活数量|原奖励ID:|新奖励描述|限制类型|支持渠道ID列表|备注|生成时间|生效时间|过期时间:|开关
+923|1|0|1|生成完成|1|0|9999|[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-黄金宝箱:10","item":"6-21-10"}]|不限定||3月4日直播礼包|2026-03-02 09:35:29|2026-03-02 00:00:00|2026-03-05 23:59:59|开放
+922|1|0|1|生成完成|1|0|9999|[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-幸运福袋:5","item":"6-1108-5"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-秘藏之匣:3","item":"6-13010-3"}]|不限定||3月6日直播礼包|2026-03-02 09:31:46|2026-03-02 00:00:00|2026-03-07 23:59:59|开放
+921|1|0|1|生成完成|1|97|9999|[{"desc":"资源-元宝:888","item":"5-2-888"},{"desc":"物品-幸运福袋:5","item":"6-1108-5"},{"desc":"物品-千珏环:10","item":"6-7-10"},{"desc":"物品-秘藏之匣:3","item":"6-13010-3"}]|不限定||3月3日直播礼包|2026-03-02 09:29:45|2026-03-02 00:00:00|2026-03-04 23:59:59|开放`);
+
+    // IGAME 默认示例（备注中带换行，一条记录会被拆成多行；解析时会自动合并回同一条记录）
+    const DEFAULT_IGAME_DATA = sampleWithTabs(`唯一id|批次ID|子ID|限兑次数|激活码类型|状态|生成数量:|激活数量|新奖励描述|限制类型|支持渠道ID列表|备注|生成时间|生效时间|过期时间:|开关
+44|44|1|0|1:一个KEY可以多个人使用|生成完成|1|1491|[{"desc":"资源-元宝:100","item":"5-5-100"},{"desc":"资源-蓝晶石:10","item":"5-3-10"}]|不限定||备注: 公测首发礼包码4
+创建者: qinxuliang
+最后编辑者: qinxuliang|2026-12-21 14:54:35|2026-12-02 00:10:48|2027-03-25 11:10:48|开放
+43|43|1|0|1:一个KEY可以多个人使用|生成完成|1|1881|[{"desc":"物品-高级随机点心礼盒:5","item":"6-224-5"},{"desc":"资源-元宝:100","item":"5-5-100"}]|不限定||备注: 公测首发礼包码3
+创建者: qinxuliang
+最后编辑者: qinxuliang|2026-12-21 14:53:57|2026-12-02 00:10:48|2027-03-25 11:10:48|开放
+42|42|1|0|1:一个KEY可以多个人使用|生成完成|1|1634|[{"desc":"资源-元宝:100","item":"5-5-100"},{"desc":"物品-灵霄玉:10","item":"6-124-10"}]|不限定||备注: 公测首发礼包码2
+创建者: qinxuliang
+最后编辑者: qinxuliang|2026-12-21 14:53:08|2026-12-02 00:10:48|2027-03-25 11:10:48|开放
+41|41|1|0|1:一个KEY可以多个人使用|生成完成|1|1351|[{"desc":"物品-招募令:2","item":"6-1-2"},{"desc":"资源-元宝:100","item":"5-5-100"}]|不限定||备注: 公测首发礼包码1
+创建者: qinxuliang
+最后编辑者: qinxuliang|2026-12-21 14:52:24|2026-12-02 00:10:48|2027-03-25 11:10:48|开放);
+
+    // ==================== 字典与目标表头 ====================
     // 字典映射关系
     const typeMap = {
         '1': '①通用码',
@@ -72,12 +100,66 @@
         '513': '4399', '551': '雷电', '710001': '纯血鸿蒙'
     };
 
-    // 目标表头
+    // 目标表头（YGAME：保持原 V4 的 11 列）
     const targetHeaders = [
         "批次ID", "礼包码名称", "礼包码类型", "通用码文案", "礼包内容", "数量", 
         "有效期", "状态", "渠道限制", "需求方", "使用说明"
     ];
 
+    // 目标表头（IGAME：9 列，不包含“需求方”“使用说明”）
+    const igameHeaders = [
+        "批次ID", "礼包码名称", "礼包码类型", "通用码文案", "礼包内容", "数量",
+        "有效期", "状态", "渠道限制"
+    ];
+
+    // 固定留空的列（用灰色斜体显示）
+    const ygameEmptyCols = [3, 7, 9, 10];
+    const igameEmptyCols = [3, 7];
+
+    // ==================== 模式切换 ====================
+    function getMode() {
+        const select = document.getElementById('modeSelect');
+        return select && select.value === 'igame' ? 'igame' : 'ygame';
+    }
+
+    // 切换 YGAME / IGAME 时：更新提示、按需切换内置示例、清掉上一次的结果
+    function onModeChange() {
+        const mode = getMode();
+        const rawEl = document.getElementById('rawData');
+        const current = rawEl.value;
+
+        // 输入框为空，或仍是内置示例时，自动换成对应模式的示例；用户自己粘贴的数据保持不动
+        if (!current.trim() || current === DEFAULT_YGAME_DATA || current === DEFAULT_IGAME_DATA) {
+            rawEl.value = mode === 'igame' ? DEFAULT_IGAME_DATA : DEFAULT_YGAME_DATA;
+        }
+
+        document.getElementById('modeHint').textContent = mode === 'igame'
+            ? 'IGAME 格式：备注换行会自动合并，输出 9 列（批次ID ~ 渠道限制），状态留空。'
+            : 'YGAME 原格式，转换规则与之前一致。';
+        rawEl.placeholder = mode === 'igame'
+            ? '请粘贴 IGAME 后台复制的数据（含表头；备注里的换行可以直接粘贴）...'
+            : '请从系统导出的Excel中复制数据并粘贴到这里...';
+
+        // 模式已经变了，之前的转换结果不再适用
+        document.getElementById('resultContainer').innerHTML = '';
+        document.getElementById('copyBtn').style.display = 'none';
+    }
+
+    // 页面加载时填入默认示例数据（默认 YGAME，保持原行为）
+    window.onload = function() {
+        const modeSelect = document.getElementById('modeSelect');
+        if (modeSelect) modeSelect.value = 'ygame';
+        document.getElementById('rawData').value = DEFAULT_YGAME_DATA;
+        document.getElementById('modeHint').textContent = 'YGAME 原格式，转换规则与之前一致。';
+    };
+
+    // 清空数据功能
+    function clearData() {
+        document.getElementById('rawData').value = '';
+        document.getElementById('rawData').focus();
+    }
+
+    // ==================== 通用转换逻辑 ====================
     // 区服ID解析函数
     function parseServerId(idStr) {
         const id = idStr.trim();
@@ -89,15 +171,93 @@
         return id;
     }
 
-    function processData() {
-        const rawText = document.getElementById('rawData').value.trim();
-        if (!rawText) {
-            alert('请先粘贴数据！');
-            return;
-        }
+    // HTML 转义，避免原始数据里的特殊字符破坏表格结构
+    function escapeHtml(value) {
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
 
+    // 解析“新奖励描述”：取每项的 desc，去掉第一个 “-” 及之前的前缀，再用“、”连接
+    function formatRewards(rawRewards) {
+        let rewardsStr = '';
+        try {
+            if (rawRewards && rawRewards.startsWith('[')) {
+                const items = JSON.parse(rawRewards);
+                const parsedItems = items.map(item => {
+                    let desc = item.desc || '';
+                    const dashIndex = desc.indexOf('-');
+                    if (dashIndex !== -1) {
+                        desc = desc.substring(dashIndex + 1);
+                    }
+                    return desc.trim();
+                });
+                rewardsStr = parsedItems.filter(Boolean).join('、');
+            } else {
+                rewardsStr = rawRewards;
+            }
+        } catch (e) {
+            console.error('JSON解析错误', rawRewards);
+            rewardsStr = 'JSON解析失败';
+        }
+        return rewardsStr;
+    }
+
+    // 有效期：只保留日期部分，并把 “-” 换成 “/”
+    function formatExpire(expireStr) {
+        const trimmed = String(expireStr || '').trim();
+        if (!trimmed) return '';
+        return trimmed.split(/[ T]/)[0].replace(/-/g, '/');
+    }
+
+    // 渠道限制：YGAME / IGAME 共用同一套规则
+    function formatChannels(limitType, rawChannels) {
+        let channelStr = '';
+        if (limitType === '不限定') {
+            channelStr = '不限定';
+        } else if (limitType === '限定渠道') {
+            if (rawChannels) {
+                const ids = rawChannels.split(',');
+                channelStr = ids.map(id => channelMap[id.trim()] || id.trim()).join('、');
+            }
+        } else if (limitType === '限定区服') {
+            if (rawChannels) {
+                const ids = rawChannels.split(',');
+                channelStr = ids.map(id => parseServerId(id)).join('、');
+            }
+        } else {
+            channelStr = rawChannels;
+        }
+        return channelStr;
+    }
+
+    // 统一渲染结果表
+    function renderResult(headers, rows, emptyCols) {
+        let html = '<table><thead><tr>';
+        headers.forEach(th => { html += `<th>${escapeHtml(th)}</th>`; });
+        html += '</tr></thead><tbody>';
+
+        rows.forEach(cells => {
+            html += '<tr>';
+            cells.forEach((cell, index) => {
+                const cls = emptyCols.includes(index) && !cell ? ' class="empty-col"' : '';
+                html += `<td${cls}>${escapeHtml(cell)}</td>`;
+            });
+            html += '</tr>';
+        });
+
+        html += '</tbody></table>';
+        document.getElementById('resultContainer').innerHTML = html;
+        document.getElementById('copyBtn').style.display = 'inline-block';
+    }
+
+    // ==================== YGAME 解析（保持原 V4 逻辑） ====================
+    function parseYGameText(rawText) {
         const lines = rawText.split('\n');
-        if (lines.length === 0) return;
+        if (lines.length === 0) return null;
 
         // 判断第一行是否是表头
         const firstLineCols = lines[0].split('\t').map(h => h.trim());
@@ -120,117 +280,279 @@
 
             if (colIdx.rewards === -1 || colIdx.remark === -1) {
                 alert('数据列不完整！请检查您复制的数据，建议重新复制完整的、带表头的数据（需包含“备注”和“新奖励描述”）。');
-                return;
+                return null;
             }
-            startIndex = 1; 
+            startIndex = 1;
         } else {
             colIdx = {
-                batchId: 0, 
-                type: 3, 
-                count: 5, 
-                rewards: 8, 
-                limitType: 9, 
-                channels: 10, 
-                remark: 11, 
+                batchId: 0,
+                type: 3,
+                count: 5,
+                rewards: 8,
+                limitType: 9,
+                channels: 10,
+                remark: 11,
                 expire: 14
             };
-            
+
             if (firstLineCols.length < 12) {
                 alert('检测到您未包含表头，且数据列数不足，可能导致解析错位。请重新复制完整的、带表头的数据！');
-                return;
+                return null;
             }
-            startIndex = 0; 
+            startIndex = 0;
         }
 
-        let html = '<table><thead><tr>';
-        targetHeaders.forEach(th => { html += `<th>${th}</th>`; });
-        html += '</tr></thead><tbody>';
+        const rows = [];
 
         // 逐行处理数据
         for (let i = startIndex; i < lines.length; i++) {
             const row = lines[i].split('\t');
-            if (row.length < 3) continue; 
+            if (row.length < 3) continue;
 
             const batchIdStr = colIdx.batchId !== -1 ? (row[colIdx.batchId] || '').trim() : '';
             const name = colIdx.remark !== -1 ? (row[colIdx.remark] || '').trim() : '';
-            
+
             const rawType = colIdx.type !== -1 ? (row[colIdx.type] || '').trim() : '';
             const typeStr = typeMap[rawType] || rawType;
-            
+
             const textCode = '';
-            
+
             const rawRewards = colIdx.rewards !== -1 ? (row[colIdx.rewards] || '').trim() : '';
-            let rewardsStr = '';
-            try {
-                if (rawRewards && rawRewards.startsWith('[')) {
-                    const items = JSON.parse(rawRewards);
-                    const parsedItems = items.map(item => {
-                        let desc = item.desc || '';
-                        const dashIndex = desc.indexOf('-');
-                        if (dashIndex !== -1) {
-                            desc = desc.substring(dashIndex + 1);
-                        }
-                        return desc.trim();
-                    });
-                    rewardsStr = parsedItems.filter(Boolean).join('、');
-                } else {
-                    rewardsStr = rawRewards;
-                }
-            } catch (e) {
-                console.error('JSON解析错误', rawRewards);
-                rewardsStr = 'JSON解析失败';
-            }
+            const rewardsStr = formatRewards(rawRewards);
 
             const countStr = colIdx.count !== -1 ? (row[colIdx.count] || '').trim() : '';
-            
+
             let expireStr = colIdx.expire !== -1 ? (row[colIdx.expire] || '').trim() : '';
-            if (expireStr) {
-                expireStr = expireStr.split(' ')[0].replace(/-/g, '/');
-            }
+            expireStr = formatExpire(expireStr);
 
             const statusStr = '';
-            
-            let channelStr = '';
+
             const limitType = colIdx.limitType !== -1 ? (row[colIdx.limitType] || '').trim() : '';
             const rawChannels = colIdx.channels !== -1 ? (row[colIdx.channels] || '').trim() : '';
-            
-            if (limitType === '不限定') {
-                channelStr = '不限定';
-            } else if (limitType === '限定渠道') {
-                if (rawChannels) {
-                    const ids = rawChannels.split(',');
-                    channelStr = ids.map(id => channelMap[id.trim()] || id.trim()).join('、');
-                }
-            } else if (limitType === '限定区服') {
-                if (rawChannels) {
-                    const ids = rawChannels.split(',');
-                    channelStr = ids.map(id => parseServerId(id)).join('、');
-                }
-            } else {
-                channelStr = rawChannels; 
-            }
+            const channelStr = formatChannels(limitType, rawChannels);
 
             const requester = '';
             const instruction = '';
 
-            html += `<tr>
-                <td>${batchIdStr}</td>
-                <td>${name}</td>
-                <td>${typeStr}</td>
-                <td class="empty-col">${textCode}</td>
-                <td>${rewardsStr}</td>
-                <td>${countStr}</td>
-                <td>${expireStr}</td>
-                <td class="empty-col">${statusStr}</td>
-                <td>${channelStr}</td>
-                <td class="empty-col">${requester}</td>
-                <td class="empty-col">${instruction}</td>
-            </tr>`;
+            rows.push([
+                batchIdStr, name, typeStr, textCode, rewardsStr, countStr,
+                expireStr, statusStr, channelStr, requester, instruction
+            ]);
         }
 
-        html += '</tbody></table>';
-        document.getElementById('resultContainer').innerHTML = html;
-        document.getElementById('copyBtn').style.display = 'inline-block';
+        return { headers: targetHeaders, rows: rows, emptyCols: ygameEmptyCols };
+    }
+
+    // ==================== IGAME 解析 ====================
+    // 表头名称归一化：去首尾空白、去掉末尾冒号（兼容“生成数量:”“生成数量”“生成数量：”）
+    function normalizeHeaderName(name) {
+        return String(name == null ? '' : name).trim().replace(/[：:]\s*$/, '');
+    }
+
+    function findIGameColumn(headerCols, candidates) {
+        for (let i = 0; i < candidates.length; i++) {
+            const target = normalizeHeaderName(candidates[i]).toLowerCase();
+            const index = headerCols.findIndex(h => normalizeHeaderName(h).toLowerCase() === target);
+            if (index !== -1) return index;
+        }
+        return -1;
+    }
+
+    // IGAME 的激活码类型带说明，例如 “1:一个KEY可以多个人使用”；
+    // 按冒号前的数字沿用 YGAME 的映射（1 → ①通用码，2 → ②1人1码）。
+    function mapIGameType(rawType) {
+        const trimmed = String(rawType || '').trim();
+        if (!trimmed) return '';
+        const key = trimmed.split(/[:：]/)[0].trim();
+        return typeMap[key] || trimmed;
+    }
+
+    // 判断某一行是不是一条新记录的起始行（而不是备注换行出来的续行）。
+    // 起始行至少有“备注”列，且“唯一id”或“批次ID”为数字；续行字段数通常远少于 12，不会误判。
+    function isIGameRecordStart(cells, colIdx) {
+        if (cells.length <= colIdx.remark) return false;
+        const uniqueId = (cells[colIdx.uniqueId] || '').trim();
+        const batchId = (cells[colIdx.batchId] || '').trim();
+        return /^\d+$/.test(uniqueId) || /^\d+$/.test(batchId);
+    }
+
+    // IGAME 的“备注”可能是多行：第一行形如 “备注: 公测首发礼包码4”，
+    // 后面还有 “创建者: xxx”“最后编辑者: xxx”。礼包码名称只取备注那一行并去掉 “备注:” 前缀。
+    function extractIGameName(remarkParts) {
+        const lines = remarkParts.map(part => String(part || '').trim()).filter(Boolean);
+        if (lines.length === 0) return '';
+
+        // 优先取带 “备注:” 前缀的那一行，否则取第一行非空内容
+        const remarkLine = lines.find(line => /^备注\s*[:：]/.test(line));
+        const target = remarkLine || lines[0];
+        return target.replace(/^备注\s*[:：]\s*/, '').trim();
+    }
+
+    function parseIGameText(rawText) {
+        // 统一换行，兼容 Windows 的 \r\n
+        const lines = rawText.replace(/\r\n?/g, '\n').split('\n');
+        if (lines.length === 0) return null;
+
+        const firstLineCols = lines[0].split('\t').map(h => h.trim());
+        const normalized = firstLineCols.map(h => normalizeHeaderName(h).toLowerCase());
+        const isHeader = normalized.includes('唯一id') || normalized.includes('批次id') ||
+            normalized.includes('激活码类型') || normalized.includes('新奖励描述');
+
+        let colIdx = {};
+        let startIndex = 0;
+
+        if (isHeader) {
+            colIdx = {
+                uniqueId: findIGameColumn(firstLineCols, ['唯一id']),
+                batchId: findIGameColumn(firstLineCols, ['批次ID']),
+                type: findIGameColumn(firstLineCols, ['激活码类型']),
+                count: findIGameColumn(firstLineCols, ['生成数量:', '生成数量']),
+                rewards: findIGameColumn(firstLineCols, ['新奖励描述']),
+                limitType: findIGameColumn(firstLineCols, ['限制类型']),
+                channels: findIGameColumn(firstLineCols, ['支持渠道ID列表']),
+                remark: findIGameColumn(firstLineCols, ['备注']),
+                expire: findIGameColumn(firstLineCols, ['过期时间:', '过期时间'])
+            };
+
+            if (colIdx.uniqueId === -1) {
+                alert('当前选择的是 IGAME，但表头中没有找到“唯一id”列。\n请确认数据是否为 IGAME 格式，或切换“数据来源”后重试。');
+                return null;
+            }
+
+            const missing = [];
+            if (colIdx.batchId === -1) missing.push('批次ID');
+            if (colIdx.type === -1) missing.push('激活码类型');
+            if (colIdx.count === -1) missing.push('生成数量');
+            if (colIdx.rewards === -1) missing.push('新奖励描述');
+            if (colIdx.limitType === -1) missing.push('限制类型');
+            if (colIdx.channels === -1) missing.push('支持渠道ID列表');
+            if (colIdx.remark === -1) missing.push('备注');
+            if (colIdx.expire === -1) missing.push('过期时间');
+
+            if (missing.length > 0) {
+                alert('IGAME 数据列不完整，缺少：' + missing.join('、') + '。\n建议重新复制完整的、带表头的 IGAME 数据。');
+                return null;
+            }
+            startIndex = 1;
+        } else {
+            // 没有表头时，按 IGAME 导出的固定列顺序解析
+            colIdx = {
+                uniqueId: 0,
+                batchId: 1,
+                type: 4,
+                count: 6,
+                rewards: 8,
+                limitType: 9,
+                channels: 10,
+                remark: 11,
+                expire: 14
+            };
+            startIndex = 0;
+
+            if (firstLineCols.length < 12) {
+                alert('IGAME 未检测到表头，且数据列数不足，可能导致解析错位。\n请重新复制完整的、带表头的 IGAME 数据！');
+                return null;
+            }
+        }
+
+        // 先按“记录起始行”把被备注换行拆开的物理行归并回同一条记录
+        const records = [];
+        let currentLines = null;
+
+        for (let i = startIndex; i < lines.length; i++) {
+            const line = lines[i];
+            if (!line || line.trim() === '') continue;
+
+            const cells = line.split('\t');
+            if (isIGameRecordStart(cells, colIdx)) {
+                if (currentLines) records.push(currentLines);
+                currentLines = [line];
+            } else if (currentLines) {
+                currentLines.push(line);
+            }
+        }
+        if (currentLines) records.push(currentLines);
+
+        if (records.length === 0) {
+            alert('未识别到 IGAME 数据行，请确认粘贴的是 IGAME 数据（含表头及“唯一id”列）。');
+            return null;
+        }
+
+        const rows = [];
+
+        records.forEach(recordLines => {
+            const firstCells = recordLines[0].split('\t');
+            const first = index => (index >= 0 && index < firstCells.length ? (firstCells[index] || '').trim() : '');
+
+            const batchIdStr = first(colIdx.batchId);
+            const typeStr = mapIGameType(first(colIdx.type));
+            const rewardsStr = formatRewards(first(colIdx.rewards));
+            const countStr = first(colIdx.count);
+            const limitType = first(colIdx.limitType);
+            const rawChannels = first(colIdx.channels);
+
+            // 备注第一段（通常就是 “备注: 公测首发礼包码4”）
+            const remarkParts = [first(colIdx.remark)];
+
+            // 首行已经包含“备注”之后的列（备注没有换行的单行记录）
+            let tailCells = firstCells.length > colIdx.remark + 1
+                ? firstCells.slice(colIdx.remark + 1).map(c => (c || '').trim())
+                : null;
+
+            // 备注续行：最后一条带 tab 的续行会带回“生成时间 / 生效时间 / 过期时间 / 开关”等后续列
+            for (let j = 1; j < recordLines.length; j++) {
+                const contCells = recordLines[j].split('\t');
+                if (contCells.length > 1) {
+                    remarkParts.push((contCells[0] || '').trim());
+                    tailCells = contCells.slice(1).map(c => (c || '').trim());
+                } else {
+                    remarkParts.push(recordLines[j].trim());
+                }
+            }
+
+            const name = extractIGameName(remarkParts);
+
+            // 过期时间位于“备注”之后的第 (colIdx.expire - colIdx.remark - 1) 个后续列
+            let expireRaw = '';
+            const expireOffset = colIdx.expire - colIdx.remark - 1;
+            if (tailCells && expireOffset >= 0 && expireOffset < tailCells.length) {
+                expireRaw = tailCells[expireOffset];
+            } else if (colIdx.expire < firstCells.length) {
+                expireRaw = first(colIdx.expire);
+            }
+            const expireStr = formatExpire(expireRaw);
+
+            const channelStr = formatChannels(limitType, rawChannels);
+
+            rows.push([
+                batchIdStr,
+                name,
+                typeStr,
+                '',          // 通用码文案
+                rewardsStr,
+                countStr,
+                expireStr,
+                '',          // 状态
+                channelStr
+            ]);
+        });
+
+        return { headers: igameHeaders, rows: rows, emptyCols: igameEmptyCols };
+    }
+
+    // ==================== 入口与复制 ====================
+    function processData() {
+        const rawText = document.getElementById('rawData').value.trim();
+        if (!rawText) {
+            alert('请先粘贴数据！');
+            return;
+        }
+
+        const mode = getMode();
+        const result = mode === 'igame' ? parseIGameText(rawText) : parseYGameText(rawText);
+        if (!result) return;
+
+        renderResult(result.headers, result.rows, result.emptyCols);
     }
 
     // 修复后的复制表格代码（不带表头且在Excel中可正常分列）
@@ -266,7 +588,7 @@
         } catch (err) {
             alert('复制失败，请手动选中所需内容复制。');
         }
-        
+
         // 5. 打扫战场，移除临时元素
         selection.removeAllRanges();
         document.body.removeChild(tempDiv);
